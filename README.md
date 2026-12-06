@@ -8,44 +8,49 @@
 
 
 
-**Zero-Storage Authentication Client SDK** - The server knows absolutely nothing about your users.
+**Client SDK for [CryptoLogin](https://github.com/erabytse/CryptoLogin): passwordless login where the server stores public keys only.**
 
-Client-side JavaScript SDK for [CryptoLogin](https://github.com/erabytse/CryptoLogin) - Zero-Knowledge-Inspired Passwordless Authentication.
+> [!WARNING]
+> **Use the V3 methods** (`registerV3`, `loginV3`, `logoutV3`), available since **1.3.0** and supported by
+> the CryptoLogin server **2.2.0+**. The V2 methods (`register`, `login`) have a known weakness and are
+> deprecated: see the server's [SECURITY.md](https://github.com/erabytse/CryptoLogin/blob/main/SECURITY.md).
 
 <div align="center">
 
-## The time is now ripe for it
-
-**Stop storing password hashes. With CryptoLogin, the server only stores encrypted challenges. The master secret is used once at registration, then forgotten. At login, no secret ever crosses the network.**
-
 <img src="https://github.com/user-attachments/assets/68e82af9-d4bf-4d77-863a-b2fd38fdf390" width="320" height="170" alt="CryptoLogin"/>
-
-CryptoLogin uses a challenge-response mechanism inspired by Zero-Knowledge principles.
-The server never stores your secret. Your secret never leaves your device.
 
 </div>
 
-### 🚀 Quick Start
+### 🚀 Quick Start (V3)
 
-´´´bash
+```bash
 npm install cryptologin-client
+```
 
 ```javascript
-import { createClient, deriveUserId } from "cryptologin-client";
+import { createClient } from "cryptologin-client";
 
-// Initialize
-const client = createClient({
-  baseURL: "https://your-api.com/api/v1",
-});
+const client = createClient({ baseURL: "https://your-api.com/api/v1" });
+const secret = "your-master-secret-at-least-32-characters";
 
-// Register
-const userId = await deriveUserId("your-master-secret-min-32-chars.");
-await client.register(userId);
+// Register: sends user_id, Ed25519 public key, salt and a signature. Never the secret.
+await client.registerV3(secret);
 
-// Login
-const session = await client.login(userId, "your-master-secret-min-32-chars.");
+// Login: signs a single-use challenge, receives an opaque bearer token.
+const session = await client.loginV3(secret);
 console.log("Authenticated:", session.authenticated);
+
+// Logout: revokes the token on the server.
+await client.logoutV3();
 ```
+
+**How V3 works.** The SDK derives an Ed25519 key pair from the master secret with PBKDF2-HMAC-SHA256
+(600,000 iterations, per-user salt), entirely in the browser's Web Crypto API. The server keeps only the
+public key, so a copy of its database does not let anyone log in. Full specification:
+[protocol_v3.md](https://github.com/erabytse/CryptoLogin/blob/main/docs/protocol_v3.md).
+
+**Requirements for V3.** Ed25519 in Web Crypto: Node.js 20+, Chrome 137+, Firefox 129+, Safari 17+.
+Check at runtime with `await isEd25519Supported()`.
 
 ## 🔒 Security Model
 

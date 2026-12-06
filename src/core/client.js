@@ -11,7 +11,7 @@
  * Handles authentication with the server
  */
 
-import { deriveUserId, isValidUserId, computeHmac } from './crypto.js';
+import { deriveUserId, isValidUserId, computeHmac, registrationPayloadV3, signLoginV3 } from './crypto.js';
 import { NetworkError, AuthenticationError, ConfigurationError } from './errors.js';
 
 /**
@@ -127,7 +127,8 @@ export class CryptoLoginClient {
     }
 
     /**
-     * Register a new user
+     * Register a new user (V2).
+     * @deprecated V2 has a known weakness (see the CryptoLogin SECURITY.md). Use registerV3().
      * @param {string} masterSecret - The Master Secret
      * @param {Object} [userData={}] - User data (optional)
      * @returns {Promise<string>} - user_id
@@ -152,7 +153,8 @@ export class CryptoLoginClient {
     }
 
     /**
-     * Log in a user (V2 - Zero-Knowledge with HMAC)
+     * Log in a user (V2 - HMAC).
+     * @deprecated V2 has a known weakness (see the CryptoLogin SECURITY.md). Use loginV3().
      * @param {string} masterSecret - The Master Secret
      * @returns {Promise<Object>} - Session
      */
@@ -170,11 +172,8 @@ export class CryptoLoginClient {
         }
         
         const challenge = initResponse.challenge;
-        console.log(`🔑 Challenge received: ${challenge.substring(0, 32)}...`);
         
-        console.log('🔐 Computing HMAC locally...');
         const hmacSignature = await computeHmac(userId, challenge);
-        console.log(`✅ HMAC computed: ${hmacSignature.substring(0, 32)}...`);
 
         const verifyResponse = await this._request('/auth/login/verify_v2', {
             method: 'POST',
@@ -197,6 +196,76 @@ export class CryptoLoginClient {
             expiresAt: verifyResponse.expires_at,
             authenticated: verifyResponse.authenticated !== false
         };
+    }
+
+    // ============================================================
+    // V3 (recommended): Ed25519 signatures + opaque sessions
+    // Requires CryptoLogin server >= 2.2.0
+    // ============================================================
+
+    /**
+     * Register a new user with the V3 flow.
+     * The master secret never leaves this device: only the user_id, the public key,
+     * the salt and a signature are sent.
+     * @param {string} masterSecret - The master secret (min. 32 characters)
+     * @returns {Promise<string>} - user_id
+     */
+    async registerV3(masterSecret) {
+        const payload = await registrationPayloadV3(masterSecret);
+        await this._request('/auth/v3/register', { method: 'POST', body: payload });
+        this._userId = payload.user_id;
+        return payload.user_id;
+    }
+
+    /**
+     * Log in with the V3 flow (signed single-use challenge).
+     * @param {string} masterSecret - The master secret
+     * @returns {Promise<{sessionId: string, userId: string, expiresAt: string, authenticated: boolean}>}
+     */
+    async loginV3(masterSecret) {
+        const userId = await deriveUserId(masterSecret);
+        const init = await this._request('/auth/v3/login/init', {
+            method: 'POST',
+            body: { user_id: userId }
+        });
+        if (!init.challenge || !init.challenge_id || !init.kdf_salt) {
+            throw new AuthenticationError('Invalid challenge received from server');
+        }
+        const signature = await signLoginV3(masterSecret, init.kdf_salt, userId, init.challenge_id, init.challenge);
+        const verify = await this._request('/auth/v3/login/verify', {
+            method: 'POST',
+            body: { user_id: userId, challenge_id: init.challenge_id, signature }
+        });
+        if (!verify.access_token) {
+            throw new AuthenticationError('Authentication failed');
+        }
+        this._userId = userId;
+        this._sessionId = verify.access_token;
+        this._expiresAt = verify.expires_at ? new Date(verify.expires_at) : null;
+        this._v3 = true;
+        return {
+            sessionId: verify.access_token,
+            userId: verify.user_id,
+            expiresAt: verify.expires_at,
+            authenticated: true
+        };
+    }
+
+    /**
+     * Revoke the current V3 session on the server.
+     * @returns {Promise<void>}
+     */
+    async logoutV3() {
+        if (this.isAuthenticated) {
+            try {
+                await this._request('/auth/v3/logout', { method: 'POST' });
+            } catch (error) {
+                console.warn('Logout error (ignored, session may already be expired):', error.message);
+            }
+        }
+        this._sessionId = null;
+        this._expiresAt = null;
+        this._v3 = false;
     }
 
     /**
