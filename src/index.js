@@ -4,7 +4,7 @@
  * Copyright (c) 2026 erabytse
  * Licensed under the MIT License
  * @author erabytse
- * @version 1.3.0
+ * @version 1.3.1
  * @license MIT
  */
 
@@ -65,7 +65,7 @@ export {
 };
 
 // Version
-export const VERSION = '1.3.0';
+export const VERSION = '1.3.1';
 
 /**
  * Quick initialization helper
