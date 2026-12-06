@@ -4,13 +4,28 @@
  * Copyright (c) 2026 erabytse
  * Licensed under the MIT License
  * @author erabytse
- * @version 1.2.5
+ * @version 1.3.0
  * @license MIT
  */
 
 // Core imports
 import { CryptoLoginClient } from './core/client.js';
-import { deriveUserId, computeHmac, isValidUserId, generateChallenge } from './core/crypto.js';
+import {
+    deriveUserId,
+    computeHmac,
+    isValidUserId,
+    generateChallenge,
+    isEd25519Supported,
+    newKdfSaltV3,
+    deriveKeyPairV3,
+    registrationMessageV3,
+    loginMessageV3,
+    signV3,
+    registrationPayloadV3,
+    signLoginV3,
+    b64urlEncode,
+    V3_KDF_ITERATIONS
+} from './core/crypto.js';
 import { saveSession, loadSession, clearSession } from './utils/helpers.js'; 
 import {
     CryptoLoginError,
@@ -28,6 +43,16 @@ export {
     computeHmac,
     isValidUserId,
     generateChallenge,
+    isEd25519Supported,
+    newKdfSaltV3,
+    deriveKeyPairV3,
+    registrationMessageV3,
+    loginMessageV3,
+    signV3,
+    registrationPayloadV3,
+    signLoginV3,
+    b64urlEncode,
+    V3_KDF_ITERATIONS,
     saveSession,
     loadSession,
     clearSession,
@@ -40,7 +65,7 @@ export {
 };
 
 // Version
-export const VERSION = '1.2.5';
+export const VERSION = '1.3.0';
 
 /**
  * Quick initialization helper
