@@ -1,250 +1,181 @@
-# CryptoLogin Client SDK
+# cryptologin-client
 
 [![npm version](https://img.shields.io/npm/v/cryptologin-client.svg)](https://www.npmjs.com/package/cryptologin-client)
 [![Tests](https://github.com/erabytse/cryptologin-client/actions/workflows/test.yml/badge.svg)](https://github.com/erabytse/cryptologin-client/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Bundle Size](https://img.shields.io/bundlephobia/min/cryptologin-client)](https://bundlephobia.com/package/cryptologin-client)
-[![npm downloads](https://img.shields.io/npm/dm/cryptologin-client.svg)](https://www.npmjs.com/package/cryptologin-client)
 
-
-
-**Client SDK for [CryptoLogin](https://github.com/erabytse/CryptoLogin): passwordless login where the server stores public keys only.**
-
-> [!WARNING]
-> **Use the V3 methods** (`registerV3`, `loginV3`, `logoutV3`), available since **1.3.0** and supported by
-> the CryptoLogin server **2.2.0+**. The V2 methods (`register`, `login`) have a known weakness and are
-> deprecated: see the server's [SECURITY.md](https://github.com/erabytse/CryptoLogin/blob/main/SECURITY.md).
-
-<div align="center">
-
-<img src="https://github.com/user-attachments/assets/68e82af9-d4bf-4d77-863a-b2fd38fdf390" width="320" height="170" alt="CryptoLogin"/>
-
-</div>
-
-### 🚀 Quick Start (V3)
-
-```bash
-npm install cryptologin-client
-```
+**Browser SDK for [CryptoLogin](https://github.com/erabytse/CryptoLogin): passwordless login by digital signature.
+Your users' secret never leaves the browser, and your server stores public keys only.**
 
 ```javascript
 import { createClient } from "cryptologin-client";
 
-const client = createClient({ baseURL: "https://your-api.com/api/v1" });
-const secret = "your-master-secret-at-least-32-characters";
+const auth = createClient({ baseURL: "https://your-api.example.com/api/v1" });
 
-// Register: sends user_id, Ed25519 public key, salt and a signature. Never the secret.
-await client.registerV3(secret);
-
-// Login: signs a single-use challenge, receives an opaque bearer token.
-const session = await client.loginV3(secret);
-console.log("Authenticated:", session.authenticated);
-
-// Logout: revokes the token on the server.
-await client.logoutV3();
+await auth.registerV3(secret);              // sends a public key, never the secret
+const session = await auth.loginV3(secret); // signs a one-time challenge
+await auth.logoutV3();                      // revokes the token on the server
 ```
 
-**How V3 works.** The SDK derives an Ed25519 key pair from the master secret with PBKDF2-HMAC-SHA256
-(600,000 iterations, per-user salt), entirely in the browser's Web Crypto API. The server keeps only the
-public key, so a copy of its database does not let anyone log in. Full specification:
-[protocol_v3.md](https://github.com/erabytse/CryptoLogin/blob/main/docs/protocol_v3.md).
+**[▶ Live demo](https://erabytse.github.io/cryptologin-website/#demo)**: watch every request this SDK sends.
 
-**Requirements for V3.** Ed25519 in Web Crypto: Node.js 20+, Chrome 137+, Firefox 129+, Safari 17+.
-Check at runtime with `await isEd25519Supported()`.
+<div align="center">
+<img src="https://github.com/user-attachments/assets/68e82af9-d4bf-4d77-863a-b2fd38fdf390" width="320" height="170" alt="CryptoLogin"/>
+</div>
 
-## 🔒 Security Model
+---
 
-| Feature                | Traditional Auth    | CryptoLogin          |
-| ---------------------- | ------------------- | -------------------- |
-| Password storage       | Hashed on server    | Never stored         |
-| Database breach impact | Credentials exposed | Nothing to steal     |
-| "Forgot Password"      | Email reset         | Impossible by design |
-| User sovereignty       | Low                 | Absolute             |
+## Why use it
 
-CryptoLogin uses a **Zero-Storage Authentication** model:
+With a password, the server keeps a hash that can be cracked if the database leaks, and usually an
+email address too. With CryptoLogin, the browser turns the user's master secret into a key pair and
+proves its identity by signing. The server keeps the public key, which cannot be used to log in.
 
-1. **Client-side derivation**: The `user_id` is derived from `master_secret` using PBKDF2-SHA512 (100,000 iterations)
-2. **Challenge-Response**: Server generates encrypted challenges using AES-256-GCM
-3. **Local decryption**: Client decrypts challenges locally - `master_secret` NEVER leaves the browser
-4. **No server secrets**: Server stores only encrypted tokens, not passwords or secrets
+This SDK does the client side of that protocol with the browser's built-in Web Crypto API:
 
-### Cryptographic Standards
+- derives the Ed25519 key pair (PBKDF2-SHA256, 600,000 iterations, per-user salt);
+- signs one-time login challenges;
+- sends and revokes the session token.
 
-- **Key Derivation**: PBKDF2-SHA512 (100,000 iterations)
-- **Encryption**: AES-256-GCM
-- **Hashing**: SHA-256
+No WebAssembly, no runtime dependency. It computes exactly the same values as the Python client:
+both are checked against shared test vectors.
 
-## ⚠️ Important Trade-offs
+> [!IMPORTANT]
+> **No account recovery.** A lost master secret cannot be recovered, by design. CryptoLogin fits users
+> who keep secrets in a password manager; it is not a drop-in replacement for "Forgot password".
 
-**CryptoLogin is NOT for everyone:**
+---
 
-- ❌ No "Forgot Password" flow (server knows nothing)
-- ❌ If user loses `master_secret`, account is permanently locked
-- ✅ Absolute data sovereignty
-- ✅ Zero server-side secrets to steal
-- ✅ Immune to database breaches
-
-**This is a deliberate design choice, not a bug.**
-
-## Features
-
-- 🔐 **Passwordless Authentication** - No email, no password required
-- 🛡️ **Zero-Knowledge-Inspired** - Your secret never leaves your browser
-- ⚡ **Web Crypto API** - Uses native browser cryptography
-- 📦 **Lightweight** - ~3KB minified
-- 🔧 **TypeScript Support** - Full type definitions included
-- 🌐 **Universal** - Works in browsers and Node.js
-
-## Installation
+## Install
 
 ```bash
 npm install cryptologin-client
-# or
-yarn add cryptologin-client
-# or
-pnpm add cryptologin-client
 ```
 
----
+**Server:** a [CryptoLogin](https://github.com/erabytse/CryptoLogin) API, version 2.2.0 or later
+(`pip install cryptologin`).
 
-📖 API Documentation
-
-**API Reference**
-
-| Option  | Type     | Default  | Description              |
-| ------- | -------- | -------- | ------------------------ |
-| baseURL | string   | Required | Your CryptoLogin API URL |
-| timeout | number   | 10000    | Timeout in milliseconds  |
-| onError | function | null     | Error callback           |
+**Runtime:** Ed25519 in Web Crypto: Chrome 137+, Firefox 129+, Safari 17+, Node.js 20+.
+Check at runtime with `await isEd25519Supported()`.
 
 ---
 
-> **createClient(options)**
->
-> > Creates a new CryptoLogin client.
+## Usage
+
+### Register, log in, call your API, log out
 
 ```javascript
-const client = createClient({
-  baseURL: "https://api.example.com/v1", // Required
-  timeout: 30000, // Optional, default: 30000ms
+import { createClient, isEd25519Supported } from "cryptologin-client";
+
+if (!(await isEd25519Supported())) {
+  throw new Error("This browser is too old for CryptoLogin");
+}
+
+const auth = createClient({ baseURL: "https://your-api.example.com/api/v1" });
+
+// Once per user
+const userId = await auth.registerV3(masterSecret);
+
+// Each login
+const session = await auth.loginV3(masterSecret);
+// { sessionId, userId, expiresAt, authenticated: true }
+
+// Call your own protected endpoints with the bearer token
+await fetch("https://your-api.example.com/your-protected-route", {
+  headers: { Authorization: `Bearer ${session.sessionId}` },
 });
+
+await auth.logoutV3();
 ```
 
-> **deriveUserId(masterSecret)**
->
-> > Derives a unique user ID from the master secret. Minimum 32 characters required.
+### Errors
 
 ```javascript
-const userId = await deriveUserId("my-super-secret-passphrase-1234567890");
-// Returns: 64-character hex string
-```
+import { AuthenticationError, NetworkError } from "cryptologin-client";
 
-> **client.register(userId)**
->
-> > Registers a new user with the server.
-
-```javascript
-const result = await client.register(userId);
-// Returns: { success: true, userId: '...' }
-});
-```
-
-> **client.login(userId, masterSecret)**
->
-> > Authenticates the user using challenge-response.
-
-```javascript
-const session = await client.login(userId, masterSecret);
-// Returns: { authenticated: true, sessionId: '...' }
-```
-
-> **client.logout()**
->
-> > Logs out the current user.
-
-```javascript
-await client.logout();
-```
-
-**Session Management**
-
-```javascript
-import { saveSession, loadSession, clearSession } from "cryptologin-client";
-
-// Save session after login
-saveSession(session);
-
-// Load existing session
-const session = loadSession();
-
-// Clear session (logout)
-clearSession();
+try {
+  await auth.loginV3(masterSecret);
+} catch (error) {
+  if (error instanceof AuthenticationError) {
+    // Wrong secret, or no account for it (the server does not say which)
+  } else if (error instanceof NetworkError && error.statusCode === 429) {
+    // Rate limited: wait and retry
+  } else if (error instanceof NetworkError && error.statusCode === 409) {
+    // registerV3: an account already exists for this secret
+  }
+}
 ```
 
 ---
 
-🧪 **Development & Testing**
+## API
+
+### Client
+
+| Member | Description |
+| ------ | ----------- |
+| `createClient({ baseURL, timeout?, onError? })` | Creates a client. `timeout` in ms (default 10000); `onError(error)` is called on every failed request |
+| `registerV3(masterSecret)` → `Promise<string>` | Registers the user; returns the `user_id` |
+| `loginV3(masterSecret)` → `Promise<Session>` | Logs in; stores the token in the client |
+| `logoutV3()` → `Promise<void>` | Revokes the token on the server and clears it locally |
+| `isAuthenticated`, `sessionId`, `userId` | Current state |
+| `register()`, `login()`, `logout()` | **Deprecated** V2 flow, kept for compatibility |
+
+### Low-level helpers
+
+For custom flows (the [live demo](https://erabytse.github.io/cryptologin-website/#demo) uses them to show each request):
+
+| Function | Description |
+| -------- | ----------- |
+| `deriveUserId(masterSecret)` | The 64-hex-character user identifier |
+| `newKdfSaltV3()` | Random per-user salt (32 hex characters) |
+| `deriveKeyPairV3(masterSecret, kdfSalt)` | `{ privateKey: CryptoKey, publicKey: string }` |
+| `registrationPayloadV3(masterSecret, kdfSalt?)` | Body of `POST /auth/v3/register` |
+| `signLoginV3(masterSecret, kdfSalt, userId, challengeId, challenge)` | Signature for `POST /auth/v3/login/verify` |
+| `registrationMessageV3(...)`, `loginMessageV3(...)`, `signV3(privateKey, message)` | Exact signed messages and signing |
+| `isEd25519Supported()` | Feature detection |
+| `saveSession(session)`, `loadSession()`, `clearSession()` | Optional `localStorage` helpers |
+
+The exact protocol, with test vectors, is in
+[docs/protocol_v3.md](https://github.com/erabytse/CryptoLogin/blob/main/docs/protocol_v3.md).
+
+TypeScript definitions are included.
+
+---
+
+## Security notes
+
+- The master secret is only used inside the browser; requests contain the `user_id`, the public key,
+  the salt and signatures.
+- Use long random secrets. A leaked public key lets an attacker guess secrets offline, at the cost of
+  600,000 PBKDF2 iterations per guess.
+- `saveSession()` stores the bearer token in `localStorage`, readable by any script on your page.
+  Prefer keeping it in memory if your site loads third-party scripts.
+- Not independently audited. Report vulnerabilities privately: see the
+  [CryptoLogin security policy](https://github.com/erabytse/CryptoLogin/blob/main/SECURITY.md).
+
+---
+
+## Ecosystem
+
+| Package | Role |
+| ------- | ---- |
+| **cryptologin-client** | Browser SDK (this package) |
+| [cryptologin](https://github.com/erabytse/CryptoLogin) | Login server for FastAPI |
+| [flash512-vanguard](https://github.com/erabytse/flash512-vanguard) | Password-based encryption of data at rest (Python) |
+
+---
+
+## Development
 
 ```bash
-# Install dependencies
-npm install
-
-# Run tests
-npm test
-
-# Run tests with coverage
-npm run test:coverage
-
-# Watch mode
-npm test -- --watch
+npm ci
+npx vitest run      # unit tests, including cross-language V3 test vectors
+npm run build       # dist/ (ESM and UMD bundles, type definitions)
 ```
 
-📦 **Publishing**
+See [CHANGELOG.md](CHANGELOG.md).
 
-```bash
-npm version patch  # or minor/major
-npm publish
-```
-
----
-
-**🤝 Contributing**
-
-Contributions are welcome! Please read our Contributing Guide for details.
-
----
-
-## 📄 License
+## License
 
 MIT © [erabytse](https://github.com/erabytse)
-
----
-
-## Author
-
-[**erabytse**](https://github.com/erabytse)
-
----
-
-## 🔗 Links
-
-. [Server SDK (Python): cryptologin on PyPI](https://pypi.org/project/cryptologin/)
-
-. [CryptoLogin GitHub](https://github.com/erabytse/CryptoLogin)
-
-. [Live Demo](https://erabytse.github.io/cryptologin-website/)
-
-. [Website: cryptologin-website](https://erabytse.github.io/cryptologin-website/)
-
-. [PyPI Package](https://pypi.org/project/cryptologin/)
-
----
-
-<div align="center">
-Built with ❤️ by <b>erabytse</b>
-
-Reinventing Authentication. One Secret at a Time.
-
-A quiet rebellion against digital waste.
-
-</div>
